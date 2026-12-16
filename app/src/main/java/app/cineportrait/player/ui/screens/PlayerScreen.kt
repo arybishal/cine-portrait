@@ -632,7 +632,7 @@ fun PlayerScreen(
                 val pos = player.currentPosition.coerceAtLeast(0L)
                 CropMapCodec.poseAt(map, pos)?.let { cropPose = it }
             }
-            delay(80)
+            delay(200)
         }
     }
 
@@ -667,7 +667,7 @@ fun PlayerScreen(
         try {
             while (true) {
                 // Battery-saver analysis mode: 2 samples/s instead of 4.
-                delay(if (settings.batterySaverAnalysis.value) 500L else 250L)
+                delay(if (settings.batterySaverAnalysis.value) 700L else 400L)
                 if (!player.isPlaying || appInBackground) {
                     lastPos = -1L
                     lastTick = SystemClock.elapsedRealtime()
@@ -683,7 +683,7 @@ fun PlayerScreen(
                 val seekJump = lastPos >= 0 && (pos < lastPos - 400L || pos > lastPos + 1500L)
                 lastPos = pos
 
-                val sampleW = 320
+                val sampleW = 240
                 val sampleH = (320f * vh / vw).roundToInt().coerceIn(64, 640)
                 val grabStart = SystemClock.elapsedRealtime()
                 val bmp = withContext(Dispatchers.Default) {
@@ -730,7 +730,7 @@ fun PlayerScreen(
                     // Scene cuts may snap: the cut hides the jump. Reset framing to the new shot's target.
                     controller.snapTo(targetRaw.x, targetY, targetRaw.zoom, visW, visH)
                 } else {
-                    val alpha = 1f - kotlin.math.exp(-dt / 0.28f)
+                    val alpha = 1f - kotlin.math.exp(-dt / 0.5f)
                     val z = controller.pose.zoom + (targetRaw.zoom - controller.pose.zoom) * alpha
                     controller.step(dt, targetRaw.x, targetY, z, visW, visH)
                 }

@@ -151,11 +151,13 @@ fun VideoSurface(
         )
     }
 
+    LaunchedEffect(textureView, videoW, videoH) {
+        val tv = textureView ?: return@LaunchedEffect
+        if (videoW > 0 && videoH > 0) runCatching { tv.surfaceTexture?.setDefaultBufferSize(videoW, videoH) }
+    }
+
     LaunchedEffect(textureView, videoW, videoH, viewW, viewH, crop, zoom, focusX, focusY, surfaceGeneration) {
         val tv = textureView ?: return@LaunchedEffect
-        if (videoW > 0 && videoH > 0) {
-            runCatching { tv.surfaceTexture?.setDefaultBufferSize(videoW, videoH) }
-        }
         if (videoW <= 0 || videoH <= 0 || viewW <= 0 || viewH <= 0) return@LaunchedEffect
         val sx = viewW.toFloat() / videoW
         val sy = viewH.toFloat() / videoH
