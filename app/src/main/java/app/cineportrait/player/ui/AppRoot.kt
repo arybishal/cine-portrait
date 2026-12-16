@@ -186,11 +186,12 @@ fun CinePortraitApp(settings: SettingsStore) {
     var updateProgress by remember { mutableStateOf(0f) }
     var updateError by remember { mutableStateOf<String?>(null) }
 
+    var toast by remember { mutableStateOf<String?>(null) }
+
     LaunchedEffect(Unit) {
         val info = UpdateManager.checkForUpdate(context)
         if (info != null) updateInfo = info
     }
-    var toast by remember { mutableStateOf<String?>(null) }
     var pendingImport by remember { mutableStateOf<ImportedEntry?>(null) }
     var menuTarget by remember { mutableStateOf<Pair<VideoItem, Offset>?>(null) }
     var infoVideo by remember { mutableStateOf<VideoItem?>(null) }
@@ -497,6 +498,43 @@ fun CinePortraitApp(settings: SettingsStore) {
                         },
                     )
                 }
+            }
+
+            updateInfo?.let { info ->
+                AlertDialog(
+                    onDismissRequest = { if (!updateDownloading) updateInfo = null },
+                    title = { Text("Update available: " + info.version) },
+                    text = {
+                        Column {
+                            Text(info.title, fontWeight = FontWeight.Bold)
+                            Spacer(Modifier.height(8.dp))
+                            Text(info.notes.ifBlank { "No release notes." })
+                            Spacer(Modifier.height(12.dp))
+                            if (updateDownloading) {
+                                LinearProgressIndicator(
+                                    progress = { updateProgress },
+                                    modifier = Modifier.fillMaxWidth(),
+                                )
+                                Spacer(Modifier.height(4.dp))
+                                Text("${(updateProgress * 100).toInt()}%")
+                            }
+                            updateError?.let { err ->
+                                Spacer(Modifier.height(8.dp))
+                                Text(err, color = CineTheme.colors.accent)
+                            }
+                        }
+                    },
+                    confirmButton = {
+                        if (!updateDownloading) {
+                            TextButton(onClick = { downloadUpdate(info) }) { Text("Download") }
+                        }
+                    },
+                    dismissButton = {
+                        if (!updateDownloading) {
+                            TextButton(onClick = { updateInfo = null }) { Text("Later") }
+                        }
+                    },
+                )
             }
 
             val currentToast = toast
