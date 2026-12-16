@@ -1,0 +1,44 @@
+# Android / Gradle build outputs
+.gradle/
+build/
+app/build/
+*/build/
+out/
+captures/
+.externalNativeBuild/
+.cxx/
+
+# Local configuration
+local.properties
+*.iml
+.idea/
+*.hprof
+
+# Signing — never commit keys
+*.keystore
+*.jks
+keystore.properties
+signing.properties
+
+# Secrets / environment
+.env
+*.env
+google-services.json
+
+# Test media — legal clips are obtained per test-media/README.md,
+# never committed
+test-media/*
+!test-media/README.md
+*.mp4
+*.mkv
+*.avi
+*.mov
+*.webm
+*.srt
+*.ass
+
+# OS / editor noise
+.DS_Store
+Thumbs.db
+*.swp
+*~
