@@ -50,6 +50,7 @@ fun SettingsScreen(
     cropMapStore: CropMapStore,
     onGlassChange: (Boolean) -> Unit,
     onThemeChange: (Int) -> Unit,
+    onCheckForUpdate: () -> Unit = {},
     onBack: () -> Unit,
 ) {
     val colors = CineTheme.colors
@@ -263,12 +264,40 @@ fun SettingsScreen(
 
         Spacer(Modifier.height(12.dp))
 
+        SectionTitle("Updates")
+
+        SettingCard {
+            Column(Modifier.fillMaxWidth().padding(16.dp)) {
+                Text("Check for updates", color = colors.onBackground, fontSize = 16.sp, fontWeight = FontWeight.Medium)
+                Text(
+                    "Looks up the latest release on GitHub. New versions install over this one.",
+                    color = colors.secondaryText,
+                    fontSize = 13.sp,
+                    modifier = Modifier.padding(top = 3.dp),
+                )
+                Spacer(Modifier.height(10.dp))
+                Text(
+                    text = "Check now",
+                    color = colors.onAccent,
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(50))
+                        .background(colors.accent)
+                        .clickable { onCheckForUpdate() }
+                        .padding(horizontal = 16.dp, vertical = 8.dp),
+                )
+            }
+        }
+
+        Spacer(Modifier.height(12.dp))
+
         SectionTitle("About")
 
         SettingCard {
             Column(Modifier.fillMaxWidth().padding(16.dp)) {
                 Text("Cine Portrait", color = colors.onBackground, fontSize = 16.sp, fontWeight = FontWeight.Medium)
-                Text("Version 1.0.0 · Phase 7 release prep", color = colors.secondaryText, fontSize = 13.sp, modifier = Modifier.padding(top = 2.dp))
+                Text("Version 1.0.1 · in-app updates", color = colors.secondaryText, fontSize = 13.sp, modifier = Modifier.padding(top = 2.dp))
                 Spacer(Modifier.height(10.dp))
                 Text(
                     "Your videos stay on this phone. There is no account and no sign-up. Movies are never uploaded. Analysis runs on the device. No ads. Online subtitle search is optional: it sends only your search text to MySubs.org and downloads a subtitle only when you tap one.",

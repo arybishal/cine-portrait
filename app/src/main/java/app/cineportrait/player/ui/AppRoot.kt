@@ -1,6 +1,7 @@
 package app.cineportrait.player.ui
 
 import android.Manifest
+import android.app.Activity
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -75,6 +76,11 @@ import app.cineportrait.player.ui.screens.PlayerScreen
 import app.cineportrait.player.ui.screens.ReelsScreen
 import app.cineportrait.player.ui.screens.SettingsScreen
 import app.cineportrait.player.ui.theme.CineTheme
+import app.cineportrait.player.update.UpdateInfo
+import app.cineportrait.player.update.UpdateManager
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.TextButton
 import com.kyant.backdrop.backdrops.layerBackdrop
 import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 import kotlinx.coroutines.Dispatchers
@@ -175,6 +181,15 @@ fun CinePortraitApp(settings: SettingsStore) {
     var selectedTabIndex by rememberSaveable { mutableIntStateOf(0) }
     var showSettings by rememberSaveable { mutableStateOf(false) }
     var playerVideo by remember { mutableStateOf<VideoItem?>(null) }
+    var updateInfo by remember { mutableStateOf<UpdateInfo?>(null) }
+    var updateDownloading by remember { mutableStateOf(false) }
+    var updateProgress by remember { mutableStateOf(0f) }
+    var updateError by remember { mutableStateOf<String?>(null) }
+
+    LaunchedEffect(Unit) {
+        val info = UpdateManager.checkForUpdate(context)
+        if (info != null) updateInfo = info
+    }
     var toast by remember { mutableStateOf<String?>(null) }
     var pendingImport by remember { mutableStateOf<ImportedEntry?>(null) }
     var menuTarget by remember { mutableStateOf<Pair<VideoItem, Offset>?>(null) }
@@ -213,6 +228,35 @@ fun CinePortraitApp(settings: SettingsStore) {
         playerVideo = item
     }
 
+    fun checkForUpdate() {
+        scope.launch {
+            val info = UpdateManager.checkForUpdate(context)
+            if (info != null) updateInfo = info else toast = "You are up to date"
+        }
+    }
+
+    fun downloadUpdate(info: UpdateInfo) {
+        if (!UpdateManager.canInstall(context)) {
+            val act = context as? android.app.Activity
+            if (act != null) UpdateManager.requestInstallPermission(act)
+            toast = "Allow installs from this app, then tap Download again."
+            return
+        }
+        updateDownloading = true
+        updateProgress = 0f
+        updateError = null
+        scope.launch {
+            try {
+                val file = UpdateManager.download(context, info) { updateProgress = it }
+                updateDownloading = false
+                UpdateManager.install(context, file)
+            } catch (e: Exception) {
+                updateDownloading = false
+                updateError = e.message ?: "Download failed"
+            }
+        }
+    }
+
     fun move(item: VideoItem, target: Classification) {
         libraryStore.setOverride(item.key, target)
         scanId++
@@ -235,6 +279,7 @@ fun CinePortraitApp(settings: SettingsStore) {
                     cropMapStore = cropMapStore,
                     onGlassChange = { settings.setGlassEnabled(it) },
                     onThemeChange = { settings.setThemeMode(it) },
+                    onCheckForUpdate = { checkForUpdate() },
                     onBack = { showSettings = false },
                 )
 
