@@ -297,7 +297,7 @@ fun SettingsScreen(
         SettingCard {
             Column(Modifier.fillMaxWidth().padding(16.dp)) {
                 Text("Cine Portrait", color = colors.onBackground, fontSize = 16.sp, fontWeight = FontWeight.Medium)
-                Text("Version 1.0.3 · in-app updates", color = colors.secondaryText, fontSize = 13.sp, modifier = Modifier.padding(top = 2.dp))
+                Text("Version 1.0.4 · in-app updates", color = colors.secondaryText, fontSize = 13.sp, modifier = Modifier.padding(top = 2.dp))
                 Spacer(Modifier.height(10.dp))
                 Text(
                     "Your videos stay on this phone. There is no account and no sign-up. Movies are never uploaded. Analysis runs on the device. No ads. Online subtitle search is optional: it sends only your search text to MySubs.org and downloads a subtitle only when you tap one.",

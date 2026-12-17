@@ -632,7 +632,7 @@ fun PlayerScreen(
                 val pos = player.currentPosition.coerceAtLeast(0L)
                 CropMapCodec.poseAt(map, pos)?.let { cropPose = it }
             }
-            delay(200)
+            delay(16)
         }
     }
 
@@ -660,17 +660,56 @@ fun PlayerScreen(
         var mouthRightN = 0
         var lastFaces = ""
         var lastPos = -1L
-        var lastTick = SystemClock.elapsedRealtime()
         var lastSave = SystemClock.elapsedRealtime()
         var lastLog = SystemClock.elapsedRealtime()
         var startedNearStart = false
+
+        // Targets produced by analysis, consumed by the per-frame render loop.
+        var targetX = 0.5f
+        var targetY = 0.5f
+        var targetZoom = 1f
+        var targetVisW = 0.316f
+        var targetVisH = 1f
+        var snapPending = false
+        var snapX = 0.5f
+        var snapY = 0.5f
+        var snapZoom = 1f
+        var snapVisW = 0.316f
+        var snapVisH = 1f
+        var hasTarget = false
+        var renderLastTick = SystemClock.elapsedRealtime()
+
+        // Per-frame render loop: ease the crop toward the latest target at display rate.
+        val renderJob = launch {
+            while (true) {
+                delay(16)
+                if (!player.isPlaying || appInBackground) {
+                    renderLastTick = SystemClock.elapsedRealtime()
+                    continue
+                }
+                val now = SystemClock.elapsedRealtime()
+                val dt = ((now - renderLastTick) / 1000f).coerceIn(0.008f, 0.1f)
+                renderLastTick = now
+                if (!hasTarget) continue
+                if (snapPending) {
+                    controller.snapTo(snapX, snapY, snapZoom, snapVisW, snapVisH)
+                    snapPending = false
+                } else {
+                    val alpha = 1f - kotlin.math.exp(-dt / 0.5f)
+                    val z = controller.pose.zoom + (targetZoom - controller.pose.zoom) * alpha
+                    controller.step(dt, targetX, targetY, z, targetVisW, targetVisH)
+                }
+                cropPose = controller.pose
+            }
+        }
+
         try {
             while (true) {
                 // Battery-saver analysis mode: 2 samples/s instead of 4.
                 delay(if (settings.batterySaverAnalysis.value) 700L else 400L)
                 if (!player.isPlaying || appInBackground) {
                     lastPos = -1L
-                    lastTick = SystemClock.elapsedRealtime()
+                    renderLastTick = SystemClock.elapsedRealtime()
                     continue
                 }
                 val tv = textureView ?: continue
@@ -722,20 +761,26 @@ fun PlayerScreen(
                 } else {
                     picker.pick(observation, now, followStrength)
                 }
-                val dt = ((now - lastTick) / 1000f).coerceIn(0.05f, 0.8f)
-                lastTick = now
                 val (visW, visH) = CropGeometry.visibleFractions(tv.width, tv.height, vw, vh, targetRaw.zoom)
-                val targetY = if (targetRaw.fromFace) targetRaw.y - visH * 0.05f else targetRaw.y
+                val targetYAdj = if (targetRaw.fromFace) targetRaw.y - visH * 0.05f else targetRaw.y
+
+                // Publish target for the render loop.
+                targetX = targetRaw.x
+                targetY = targetYAdj
+                targetZoom = targetRaw.zoom
+                targetVisW = visW
+                targetVisH = visH
+                hasTarget = true
                 if (observation.sceneCut || seekJump) {
-                    // Scene cuts may snap: the cut hides the jump. Reset framing to the new shot's target.
-                    controller.snapTo(targetRaw.x, targetY, targetRaw.zoom, visW, visH)
-                } else {
-                    val alpha = 1f - kotlin.math.exp(-dt / 0.5f)
-                    val z = controller.pose.zoom + (targetRaw.zoom - controller.pose.zoom) * alpha
-                    controller.step(dt, targetRaw.x, targetY, z, visW, visH)
+                    snapX = targetRaw.x
+                    snapY = targetYAdj
+                    snapZoom = targetRaw.zoom
+                    snapVisW = visW
+                    snapVisH = visH
+                    snapPending = true
                 }
+
                 val pose = controller.pose
-                cropPose = pose
                 entries += CropMapEntry(pos, pose.x, pose.y, pose.zoom, observation.sceneCut)
                 reframeStats = ReframeStats(
                     source = "live detection",
@@ -772,6 +817,7 @@ fun PlayerScreen(
                 }
             }
         } finally {
+            renderJob.cancel()
             val snapshot = entries.toList()
             if (snapshot.isNotEmpty() && startedNearStart && CropMapValidation.isComplete(snapshot, video.durationMs)) {
                 withContext(NonCancellable) {

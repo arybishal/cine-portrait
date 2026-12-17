@@ -96,6 +96,11 @@ object CropMapCodec {
         }
         val a = path[lo]
         val b = path[hi]
+        // A scene cut marks the start of a new shot: never interpolate across it,
+        // hold the previous shot's framing until the cut sample, then snap.
+        if (b.sceneCut && tMs < b.tMs) {
+            return CropPose(a.x, a.y, a.zoom)
+        }
         val span = (b.tMs - a.tMs).coerceAtLeast(1L)
         val f = ((tMs - a.tMs).toFloat() / span).coerceIn(0f, 1f)
         return CropPose(

@@ -129,8 +129,10 @@ class CropMapTest {
     fun replayInterpolatesBetweenSamples() {
         val pose = CropMapCodec.poseAt(entries, 3125)
         assertNotNull(pose)
-        val expected = 0.3f + (0.8f - 0.3f) * ((3125 - 250).toFloat() / (6000 - 250))
-        assertEquals(expected, pose!!.x, 0.001f)
+        // 3125 lies before the scene cut at 6000: hold the previous shot's framing.
+        assertEquals(0.3f, pose!!.x, 0.001f)
+        // At the cut sample itself, snap to the new shot's framing.
+        assertEquals(0.8f, CropMapCodec.poseAt(entries, 6000)!!.x, 0.001f)
         assertEquals(0.5f, CropMapCodec.poseAt(entries, 30000)!!.x, 0.001f)
     }
 
