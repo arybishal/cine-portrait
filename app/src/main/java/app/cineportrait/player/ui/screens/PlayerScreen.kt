@@ -631,7 +631,7 @@ fun PlayerScreen(
                 val pos = player.currentPosition.coerceAtLeast(0L)
                 CropMapCodec.poseAt(map, pos)?.let { cropPoseHolder.pose = it }
             }
-            delay(16)
+            delay(33)
         }
     }
 
@@ -681,7 +681,7 @@ fun PlayerScreen(
         // Per-frame render loop: ease the crop toward the latest target at display rate.
         val renderJob = launch {
             while (true) {
-                delay(16)
+                delay(33)
                 if (!player.isPlaying || appInBackground) {
                     renderLastTick = SystemClock.elapsedRealtime()
                     continue
@@ -705,7 +705,7 @@ fun PlayerScreen(
         try {
             while (true) {
                 // Battery-saver analysis mode: 2 samples/s instead of 4.
-                delay(if (settings.batterySaverAnalysis.value) 700L else 400L)
+                delay(if (settings.batterySaverAnalysis.value) 1000L else 600L)
                 if (!player.isPlaying || appInBackground) {
                     lastPos = -1L
                     renderLastTick = SystemClock.elapsedRealtime()
@@ -721,8 +721,8 @@ fun PlayerScreen(
                 val seekJump = lastPos >= 0 && (pos < lastPos - 400L || pos > lastPos + 1500L)
                 lastPos = pos
 
-                val sampleW = 240
-                val sampleH = (320f * vh / vw).roundToInt().coerceIn(64, 640)
+                val sampleW = 160
+                val sampleH = (240f * vh / vw).roundToInt().coerceIn(64, 360)
                 val grabStart = SystemClock.elapsedRealtime()
                 val bmp = withContext(Dispatchers.Default) {
                     runCatching { tv.getBitmap(sampleW, sampleH) }.getOrNull()
