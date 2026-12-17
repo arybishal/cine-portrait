@@ -2,6 +2,9 @@ package app.cineportrait.player.reframe
 
 import kotlin.math.sqrt
 
+/** Mutable holder for the latest reframe crop pose, read by VideoSurface per frame without Compose recomposition. */
+class CropPoseHolder(var pose: CropPose = CropPose())
+
 /** Fraction of the source frame visible at a given zoom, and clamping to keep the crop inside the frame. */
 object CropGeometry {
 

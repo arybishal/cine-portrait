@@ -25,8 +25,8 @@ sealed interface WatchdogAction {
  * 3) switch to fallback software decoder for this file
  */
 class PlaybackWatchdog(
-    private val stallThresholdMs: Long = 1_500L,
-    private val verifyTimeoutMs: Long = 1_800L,
+    private val stallThresholdMs: Long = 3_000L,
+    private val verifyTimeoutMs: Long = 2_500L,
     initialNowMs: Long = 0L,
 ) {
     var step: WatchdogStep = WatchdogStep.IDLE

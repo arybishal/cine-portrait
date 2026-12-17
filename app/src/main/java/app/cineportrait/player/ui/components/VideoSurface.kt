@@ -2,6 +2,7 @@ package app.cineportrait.player.ui.components
 
 import android.graphics.Matrix
 import android.graphics.SurfaceTexture
+import android.view.Choreographer
 import android.view.TextureView
 import androidx.annotation.OptIn
 import androidx.compose.runtime.Composable
@@ -20,6 +21,7 @@ import androidx.media3.common.Player
 import androidx.media3.common.VideoSize
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
+import app.cineportrait.player.reframe.CropPose
 
 enum class VideoCrop { COVER, FIT }
 
@@ -35,6 +37,10 @@ enum class VideoCrop { COVER, FIT }
  * Incrementing [surfaceGeneration] cleanly detaches and recreates the TextureView
  * (used by Watchdog Step 2). [onFrameRendered] fires on every presented frame so
  * the pause->sound-only watchdog knows picture output is genuinely advancing.
+ *
+ * When [cropPoseProvider] is non-null, the crop transform is recomputed every
+ * frame from the provider (smooth, no Compose recomposition). Otherwise the
+ * static [focusX]/[focusY]/[zoom] params are used.
  */
 @OptIn(UnstableApi::class)
 @Composable
@@ -49,6 +55,9 @@ fun VideoSurface(
     onTextureReady: ((TextureView?) -> Unit)? = null,
     onVideoSize: ((Int, Int) -> Unit)? = null,
     modifier: Modifier = Modifier,
+    cropPoseProvider: (() -> CropPose)? = null,
+    followMode: Boolean = false,
+    userZoom: Float = 1f,
 ) {
     var videoW by remember { mutableIntStateOf(player.videoSize.width) }
     var videoH by remember { mutableIntStateOf(player.videoSize.height) }
@@ -58,6 +67,46 @@ fun VideoSurface(
     val currentOnFrame by rememberUpdatedState(onFrameRendered)
     val currentOnTextureReady by rememberUpdatedState(onTextureReady)
     val currentOnVideoSize by rememberUpdatedState(onVideoSize)
+    val currentProvider by rememberUpdatedState(cropPoseProvider)
+    val currentFollow by rememberUpdatedState(followMode)
+    val currentUserZoom by rememberUpdatedState(userZoom)
+
+    fun applyTransform(tv: TextureView) {
+        val vw = videoW
+        val vh = videoH
+        val vw2 = viewW
+        val vh2 = viewH
+        if (vw <= 0 || vh <= 0 || vw2 <= 0 || vh2 <= 0) return
+        val pose = currentProvider?.invoke()
+        val fx: Float
+        val fy: Float
+        val zoomTotal: Float
+        if (pose != null) {
+            fx = pose.x
+            fy = pose.y
+            zoomTotal = (currentUserZoom * pose.zoom).coerceIn(1f, 3f)
+        } else {
+            fx = focusX
+            fy = focusY
+            zoomTotal = zoom
+        }
+        val sx = vw2.toFloat() / vw
+        val sy = vh2.toFloat() / vh
+        val base = if (crop == VideoCrop.FIT) minOf(sx, sy) else maxOf(sx, sy)
+        val total = base * zoomTotal.coerceIn(1f, 3f)
+        val scaleX = total / sx
+        val scaleY = total / sy
+        val matrix = Matrix()
+        matrix.setScale(scaleX, scaleY)
+        if (crop == VideoCrop.FIT) {
+            matrix.postTranslate(vw2 / 2f - scaleX * vw2 / 2f, vh2 / 2f - scaleY * vh2 / 2f)
+        } else {
+            val fxp = fx.coerceIn(0f, 1f) * vw2
+            val fyp = fy.coerceIn(0f, 1f) * vh2
+            matrix.postTranslate(vw2 / 2f - fxp * scaleX, vh2 / 2f - fyp * scaleY)
+        }
+        tv.setTransform(matrix)
+    }
 
     DisposableEffect(player) {
         val currentSize = player.videoSize
@@ -156,24 +205,29 @@ fun VideoSurface(
         if (videoW > 0 && videoH > 0) runCatching { tv.surfaceTexture?.setDefaultBufferSize(videoW, videoH) }
     }
 
+    // Static transform path (no per-frame provider).
     LaunchedEffect(textureView, videoW, videoH, viewW, viewH, crop, zoom, focusX, focusY, surfaceGeneration) {
+        if (currentProvider != null) return@LaunchedEffect
         val tv = textureView ?: return@LaunchedEffect
-        if (videoW <= 0 || videoH <= 0 || viewW <= 0 || viewH <= 0) return@LaunchedEffect
-        val sx = viewW.toFloat() / videoW
-        val sy = viewH.toFloat() / videoH
-        val base = if (crop == VideoCrop.FIT) minOf(sx, sy) else maxOf(sx, sy)
-        val total = base * zoom.coerceIn(1f, 3f)
-        val scaleX = total / sx
-        val scaleY = total / sy
-        val matrix = Matrix()
-        matrix.setScale(scaleX, scaleY)
-        if (crop == VideoCrop.FIT) {
-            matrix.postTranslate(viewW / 2f - scaleX * viewW / 2f, viewH / 2f - scaleY * viewH / 2f)
-        } else {
-            val fx = focusX.coerceIn(0f, 1f) * viewW
-            val fy = focusY.coerceIn(0f, 1f) * viewH
-            matrix.postTranslate(viewW / 2f - fx * scaleX, viewH / 2f - fy * scaleY)
+        applyTransform(tv)
+    }
+
+    // Per-frame transform path when a crop pose provider is supplied.
+    DisposableEffect(cropPoseProvider) {
+        val provider = cropPoseProvider ?: return@DisposableEffect onDispose { }
+        val choreo = Choreographer.getInstance()
+        var running = true
+        val cb = object : Choreographer.FrameCallback {
+            override fun doFrame(frameTimeNanos: Long) {
+                if (!running) return
+                textureView?.let { applyTransform(it) }
+                choreo.postFrameCallback(this)
+            }
         }
-        tv.setTransform(matrix)
+        choreo.postFrameCallback(cb)
+        onDispose {
+            running = false
+            choreo.removeFrameCallback(cb)
+        }
     }
 }

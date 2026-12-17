@@ -116,6 +116,7 @@ import app.cineportrait.player.player.SubtitleParser
 import app.cineportrait.player.player.VideoDecodePath
 import app.cineportrait.player.player.WatchdogAction
 import app.cineportrait.player.reframe.CropController
+import app.cineportrait.player.reframe.CropPoseHolder
 import app.cineportrait.player.reframe.CropGeometry
 import app.cineportrait.player.reframe.CropMapCodec
 import app.cineportrait.player.reframe.CropMapEntry
@@ -267,7 +268,7 @@ fun PlayerScreen(
         mutableStateOf(runCatching { ReframeMode.valueOf(startMemory.reframeMode) }.getOrNull() ?: ReframeMode.SPEAKER)
     }
     var followStrength by remember(video.uri) { mutableFloatStateOf(settings.followStrength.value) }
-    var cropPose by remember(video.uri) { mutableStateOf(CropPose()) }
+    val cropPoseHolder = remember(video.uri) { CropPoseHolder() }
     var textureView by remember(video.uri) { mutableStateOf<TextureView?>(null) }
     var videoW by remember(video.uri) { mutableIntStateOf(0) }
     var videoH by remember(video.uri) { mutableIntStateOf(0) }
@@ -561,9 +562,7 @@ fun PlayerScreen(
                 is WatchdogAction.FlushAndSeekKeyframe -> {
                     recoveringMessage = "Recovering picture…"
                     player.setSeekParameters(SeekParameters.CLOSEST_SYNC)
-                    val target = if (action.positionMs + 1L < durationMs) action.positionMs + 1L
-                    else (action.positionMs - 1L).coerceAtLeast(0L)
-                    player.seekTo(target)
+                    player.seekTo(action.positionMs.coerceAtLeast(0L))
                 }
                 is WatchdogAction.RecreateSurface -> {
                     recoveringMessage = "Reattaching video surface…"
@@ -608,7 +607,7 @@ fun PlayerScreen(
 
     // Mode changes reset framing; Manual keeps the user's crop.
     LaunchedEffect(reframeMode) {
-        if (reframeMode != ReframeMode.MANUAL) cropPose = CropPose()
+        if (reframeMode != ReframeMode.MANUAL) cropPoseHolder.pose = CropPose()
     }
 
     // Load the saved crop map for this movie when Speaker/Face mode starts. Stale maps (file changed) are ignored.
@@ -630,7 +629,7 @@ fun PlayerScreen(
         while (true) {
             if (player.isPlaying && !appInBackground) {
                 val pos = player.currentPosition.coerceAtLeast(0L)
-                CropMapCodec.poseAt(map, pos)?.let { cropPose = it }
+                CropMapCodec.poseAt(map, pos)?.let { cropPoseHolder.pose = it }
             }
             delay(16)
         }
@@ -699,7 +698,7 @@ fun PlayerScreen(
                     val z = controller.pose.zoom + (targetZoom - controller.pose.zoom) * alpha
                     controller.step(dt, targetX, targetY, z, targetVisW, targetVisH)
                 }
-                cropPose = controller.pose
+                cropPoseHolder.pose = controller.pose
             }
         }
 
@@ -1056,10 +1055,6 @@ fun PlayerScreen(
 
     val durationState = durationMs
     val followMode = reframeMode == ReframeMode.FACE || reframeMode == ReframeMode.SPEAKER
-    val autoZoom = if (followMode) cropPose.zoom else 1f
-    val effectiveZoom = (zoom * autoZoom).coerceIn(1f, 3f)
-    val focusX = if (followMode || reframeMode == ReframeMode.MANUAL) cropPose.x else 0.5f
-    val focusY = if (followMode || reframeMode == ReframeMode.MANUAL) cropPose.y else 0.5f
 
     // --- UI ---------------------------------------------------------------------------
     val playerBackdrop = rememberLayerBackdrop()
@@ -1072,14 +1067,17 @@ fun PlayerScreen(
                 VideoSurface(
                     player = player,
                     crop = if (reframeMode == ReframeMode.OFF) VideoCrop.FIT else VideoCrop.COVER,
-                    zoom = effectiveZoom,
-                    focusX = focusX,
-                    focusY = focusY,
+                    zoom = if (reframeMode == ReframeMode.OFF) zoom else 1f,
+                    focusX = 0.5f,
+                    focusY = 0.5f,
                     surfaceGeneration = surfaceGeneration,
                     onFrameRendered = ::onVideoFramePresented,
                     onTextureReady = { textureView = it },
                     onVideoSize = { w, h -> videoW = w; videoH = h },
                     modifier = Modifier.fillMaxSize(),
+                    cropPoseProvider = if (reframeMode == ReframeMode.OFF) null else ({ cropPoseHolder.pose }),
+                    followMode = followMode,
+                    userZoom = zoom,
                 )
                 val subScale = settings.subtitleSize.value.coerceIn(0.75f, 1.5f)
                 val subColor = when (settings.subtitleColor.value) {
@@ -1164,8 +1162,8 @@ fun PlayerScreen(
                             var volumeNow = 0
                             var maxVolume = 1
                             var baseZoom = 1f
-                            var panStartX = cropPose.x
-                            var panStartY = cropPose.y
+                            var panStartX = cropPoseHolder.pose.x
+                            var panStartY = cropPoseHolder.pose.y
                             while (true) {
                                 val event = awaitPointerEvent()
                                 val pressed = event.changes.filter { it.pressed }
@@ -1193,8 +1191,8 @@ fun PlayerScreen(
                                         }
                                         when (mode) {
                                             GestureMode.PAN -> {
-                                                panStartX = cropPose.x
-                                                panStartY = cropPose.y
+                                                panStartX = cropPoseHolder.pose.x
+                                                panStartY = cropPoseHolder.pose.y
                                             }
                                             GestureMode.SEEK -> {
                                                 startPosition = player.currentPosition.coerceAtLeast(0L)
@@ -1216,14 +1214,14 @@ fun PlayerScreen(
                                             val vh = videoH.takeIf { it > 0 } ?: player.videoSize.height
                                             if (vw > 0 && vh > 0) {
                                                 val baseScale = maxOf(size.width.toFloat() / vw, size.height.toFloat() / vh)
-                                                val scale = baseScale * effectiveZoom
+                                                val scale = baseScale * zoom
                                                 val (visW, visH) = CropGeometry.visibleFractions(
-                                                    size.width, size.height, vw, vh, effectiveZoom,
+                                                    size.width, size.height, vw, vh, zoom,
                                                 )
-                                                cropPose = CropPose(
+                                                cropPoseHolder.pose = CropPose(
                                                     x = CropGeometry.clampX(panStartX - total.x / (scale * vw), visW),
                                                     y = CropGeometry.clampY(panStartY - total.y / (scale * vh), visH),
-                                                    zoom = cropPose.zoom,
+                                                    zoom = cropPoseHolder.pose.zoom,
                                                 )
                                             }
                                         }
