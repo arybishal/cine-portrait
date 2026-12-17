@@ -70,6 +70,7 @@ fun VideoSurface(
     val currentProvider by rememberUpdatedState(cropPoseProvider)
     val currentFollow by rememberUpdatedState(followMode)
     val currentUserZoom by rememberUpdatedState(userZoom)
+    val lastAppliedKey = remember { mutableStateOf<String?>(null) }
 
     fun applyTransform(tv: TextureView) {
         val vw = videoW
@@ -90,6 +91,9 @@ fun VideoSurface(
             fy = focusY
             zoomTotal = zoom
         }
+        val key = "$fx,$fy,$zoomTotal,$vw,$vh,$vw2,$vh2,$crop"
+        if (lastAppliedKey.value == key) return
+        lastAppliedKey.value = key
         val sx = vw2.toFloat() / vw
         val sy = vh2.toFloat() / vh
         val base = if (crop == VideoCrop.FIT) minOf(sx, sy) else maxOf(sx, sy)
@@ -221,10 +225,10 @@ fun VideoSurface(
             override fun doFrame(frameTimeNanos: Long) {
                 if (!running) return
                 textureView?.let { applyTransform(it) }
-                choreo.postFrameCallback(this)
+                choreo.postFrameCallbackDelayed(this, 33)
             }
         }
-        choreo.postFrameCallback(cb)
+        choreo.postFrameCallbackDelayed(cb, 33)
         onDispose {
             running = false
             choreo.removeFrameCallback(cb)
